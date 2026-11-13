@@ -1,0 +1,29 @@
+#Note: namespace is the name of kubernetes cluster
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: coffee-ingress
+  namespace: coffee-management
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: coffee.management.com
+      http:
+        paths:
+          # All API traffic goes through the gateway (the only public service).
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 4000
+          # Second fanout path: read-only view of the shared log volume.
+          - path: /logs
+            pathType: Prefix
+            backend:
+              service:
+                name: log-viewer
+                port:
+                  number: 8080

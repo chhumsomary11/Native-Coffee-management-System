@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: staff
+  namespace: coffee-management
+  labels:
+    app: staff
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: staff
+  template:
+    metadata:
+      labels:
+        app: staff
+    spec:
+      containers:
+        - name: staff
+          image: danan22/coffee-staff:1.1
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - npm start 2>&1 | tee -a /var/log/coffee/staff-$(hostname).log
+          ports:
+            - containerPort: 3007
+          envFrom:
+            - configMapRef:
+                name: coffee-config
+          env:
+            - name: PORT
+              value: "3007"
+            - name: URI
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: URI_STAFF
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: INTERNAL_API_KEY
+          volumeMounts:
+            - name: logs
+              mountPath: /var/log/coffee
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3007
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3007
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: logs
+          persistentVolumeClaim:
+            claimName: coffee-logs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: staff
+  namespace: coffee-management
+spec:
+  type: ClusterIP
+  selector:
+    app: staff
+  ports:
+    - port: 3007
+      targetPort: 3007

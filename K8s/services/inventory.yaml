@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory
+  namespace: coffee-management
+  labels:
+    app: inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventory
+  template:
+    metadata:
+      labels:
+        app: inventory
+    spec:
+      containers:
+        - name: inventory
+          image: danan22/coffee-inventory:1.1
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - npm start 2>&1 | tee -a /var/log/coffee/inventory-$(hostname).log
+          ports:
+            - containerPort: 3004
+          envFrom:
+            - configMapRef:
+                name: coffee-config
+          env:
+            - name: PORT
+              value: "3004"
+            - name: URI
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: URI_INVENTORY
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: INTERNAL_API_KEY
+          volumeMounts:
+            - name: logs
+              mountPath: /var/log/coffee
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3004
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3004
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: logs
+          persistentVolumeClaim:
+            claimName: coffee-logs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory
+  namespace: coffee-management
+spec:
+  type: ClusterIP
+  selector:
+    app: inventory
+  ports:
+    - port: 3004
+      targetPort: 3004

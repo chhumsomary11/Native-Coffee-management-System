@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: login
+  namespace: coffee-management
+  labels:
+    app: login
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: login
+  template:
+    metadata:
+      labels:
+        app: login
+    spec:
+      containers:
+        - name: login
+          image: danan22/coffee-login:1.1
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - npm start 2>&1 | tee -a /var/log/coffee/login-$(hostname).log
+          ports:
+            - containerPort: 3002
+          envFrom:
+            - configMapRef:
+                name: coffee-config
+          env:
+            - name: PORT
+              value: "3002"
+            - name: URI
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: URI_AUTH
+            - name: JWT_SECRETE
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: JWT_SECRETE
+          volumeMounts:
+            - name: logs
+              mountPath: /var/log/coffee
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3002
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3002
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: logs
+          persistentVolumeClaim:
+            claimName: coffee-logs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: login
+  namespace: coffee-management
+spec:
+  type: ClusterIP
+  selector:
+    app: login
+  ports:
+    - port: 3002
+      targetPort: 3002

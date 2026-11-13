@@ -1,0 +1,7 @@
+#Purpose: This file is used to create a namespace for the coffee-management application in Kubernetes. It is not domain name...
+#Note: name of cluster is coffee-management, which is used in other files like ingress.yaml and secrets.yaml. If you change the name of the cluster, you will need to update those files as well.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: coffee-management

@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment
+  namespace: coffee-management
+  labels:
+    app: payment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment
+  template:
+    metadata:
+      labels:
+        app: payment
+    spec:
+      containers:
+        - name: payment
+          image: danan22/coffee-payment:1.1
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - npm start 2>&1 | tee -a /var/log/coffee/payment-$(hostname).log
+          ports:
+            - containerPort: 3006
+          envFrom:
+            - configMapRef:
+                name: coffee-config
+          env:
+            - name: PORT
+              value: "3006"
+            - name: URI
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: URI_PAYMENT
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: coffee-secrets
+                  key: INTERNAL_API_KEY
+          volumeMounts:
+            - name: logs
+              mountPath: /var/log/coffee
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3006
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3006
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: logs
+          persistentVolumeClaim:
+            claimName: coffee-logs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment
+  namespace: coffee-management
+spec:
+  type: ClusterIP
+  selector:
+    app: payment
+  ports:
+    - port: 3006
+      targetPort: 3006

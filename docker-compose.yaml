@@ -30,7 +30,10 @@ x-healthcheck: &health
 services:
   register:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-register:1.0
+    image: ${IMAGE_PREFIX:-}coffee-register:1.1
+    build:
+      context: .
+      dockerfile: register/Dockerfile
     container_name: coffee-register
     profiles: [edge, all]
     env_file:
@@ -45,7 +48,10 @@ services:
 
   login:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-login:1.0
+    image: ${IMAGE_PREFIX:-}coffee-login:1.1
+    build:
+      context: .
+      dockerfile: login/Dockerfile
     container_name: coffee-login
     profiles: [edge, all]
     env_file:
@@ -59,7 +65,10 @@ services:
 
   menu:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-menu:1.0
+    image: ${IMAGE_PREFIX:-}coffee-menu:1.1
+    build:
+      context: .
+      dockerfile: menu/Dockerfile
     container_name: coffee-menu
     profiles: [ec2-2, all]
     env_file:
@@ -73,7 +82,10 @@ services:
 
   inventory:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-inventory:1.0
+    image: ${IMAGE_PREFIX:-}coffee-inventory:1.1
+    build:
+      context: .
+      dockerfile: inventory/Dockerfile
     container_name: coffee-inventory
     profiles: [ec2-2, all]
     env_file:
@@ -87,7 +99,10 @@ services:
 
   order-a:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-order:1.0
+    image: ${IMAGE_PREFIX:-}coffee-order:1.1
+    build:
+      context: .
+      dockerfile: order/Dockerfile
     container_name: coffee-order-a
     profiles: [ec2-2, all]
     env_file:
@@ -104,7 +119,10 @@ services:
 
   order-b:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-order:1.0
+    image: ${IMAGE_PREFIX:-}coffee-order:1.1
+    build:
+      context: .
+      dockerfile: order/Dockerfile
     container_name: coffee-order-b
     profiles: [ec2-3, all]
     env_file:
@@ -121,7 +139,9 @@ services:
 
   nginx:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-nginx:1.0
+    image: ${IMAGE_PREFIX:-}coffee-nginx:1.1
+    build:
+      context: ./nginx
     container_name: coffee-nginx
     profiles: [edge, all]
     environment:
@@ -133,7 +153,8 @@ services:
       - "80:80"
       - "8081:8081"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -141,7 +162,10 @@ services:
 
   payment:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-payment:1.0
+    image: ${IMAGE_PREFIX:-}coffee-payment:1.1
+    build:
+      context: .
+      dockerfile: payment/Dockerfile
     container_name: coffee-payment
     profiles: [ec2-2, all]
     env_file:
@@ -156,7 +180,10 @@ services:
 
   staff:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-staff:1.0
+    image: ${IMAGE_PREFIX:-}coffee-staff:1.1
+    build:
+      context: .
+      dockerfile: staff/Dockerfile
     container_name: coffee-staff
     profiles: [ec2-3, all]
     env_file:
@@ -171,7 +198,10 @@ services:
 
   report:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-report:1.0
+    image: ${IMAGE_PREFIX:-}coffee-report:1.1
+    build:
+      context: .
+      dockerfile: report/Dockerfile
     container_name: coffee-report
     profiles: [ec2-3, all]
     env_file:
@@ -185,7 +215,10 @@ services:
 
   api-gateway:
     <<: *service
-    image: ${IMAGE_PREFIX:-}coffee-gateway:1.0
+    image: ${IMAGE_PREFIX:-}coffee-gateway:1.1
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
     container_name: coffee-api-gateway
     profiles: [edge, all]
     env_file:

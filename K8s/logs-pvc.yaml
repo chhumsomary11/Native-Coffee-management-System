@@ -1,3 +1,7 @@
+# Purpose: This file is used to create a PersistentVolumeClaim (PVC) for the coffee-management application in Kubernetes.
+#Note: So all pods can have access to the same log volume, we create a PersistentVolumeClaim (PVC) named coffee-logs in the coffee-management namesp
+# Note:The PVC is used to request storage resources from the cluster's storage provider, allowing the application to persist data across pod restarts and rescheduling.
+#Purpose: this is the storage for storing the logs of the coffee-management application. The PVC is used to request storage resources from the cluster's storage provider, allowing the application to persist data across pod restarts and rescheduling.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

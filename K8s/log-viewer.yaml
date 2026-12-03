@@ -1,3 +1,6 @@
+#Purpose: is a program that reads that storage.
+#Note: The log-viewer is a simple Nginx server that serves the log files from the shared volume.A Deployment, a Service and a ConfigMap, so a running NGINX Pod
+
 apiVersion: v1
 kind: ConfigMap
 metadata:

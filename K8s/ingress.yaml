@@ -11,7 +11,7 @@ spec:
     - host: coffee.management.com
       http:
         paths:
-          # All API traffic goes through the gateway (the only public service).
+          # Note: All API traffic goes through the gateway (the only public service).
           - path: /
             pathType: Prefix
             backend:
@@ -19,7 +19,7 @@ spec:
                 name: api-gateway
                 port:
                   number: 4000
-          # Second fanout path: read-only view of the shared log volume.
+          # Note: Second fanout path: read-only view of the shared log volume.
           - path: /logs
             pathType: Prefix
             backend:

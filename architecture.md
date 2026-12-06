@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-A backend-only coffee shop management platform made of **9 independent Node.js/Express microservices**. A shop can manage its menu, stock, orders, payments, staff shifts, and sales reports. Access is role-based, enforced at the API Gateway with JWTs. Everything is tested through Postman (`CoffeeManagement_All_Microservices.postman_collection.json`). Docker and load-balancer work (Phase 10) has **not been started**; there are no Dockerfiles yet.
+A backend-only coffee shop management platform made of **9 independent Node.js/Express microservices**. A shop can manage its menu, stock, orders, payments, staff shifts, and sales reports. Access is role-based, enforced at the API Gateway with JWTs. Everything is tested through Postman (`CoffeeManagement_All_Microservices.postman_collection.json`). Every service has a Dockerfile, and the platform can be deployed four ways: Docker Compose on one machine, Docker Compose across three EC2 instances, Kubernetes, or a single container on Hugging Face Spaces (see section 10). The product requirements are in [`PRD.md`](PRD.md).
 
 ### Roles
 
@@ -59,6 +59,18 @@ Solid arrows from the Gateway are public routes. Arrows between services are **i
 
 Each service is its own package (`package.json`, `node_modules`, `.env`). There is no root package. Run with `cd <service> && npm start`; `register`, `report`, and `staff` also have `npm test` (`node --test test.js`).
 
+### Data models
+
+| Collection (service) | Key fields |
+| --- | --- |
+| `users` (register, login) | `name`, `email` (unique, lowercase), `passwordHash` (`select: false`), `role` (`admin`/`barista`/`customer`), `phone` |
+| `drinks` (menu) | `name`, `price`, `category` (`coffee`/`tea`/`pastry`/`other`), `description`, `available`, `recipe[{stockItemId, qty}]` (no duplicate stock items) |
+| `stock_items` (inventory) | `name` (unique, case-insensitive), `unit`, `quantity`, `lowThreshold` |
+| `orders` (order) | `customerId`, `customerName`, `items[{drinkId, name, unitPrice, qty}]` (price snapshot, whole-number qty), `total`, `status`, `paymentStatus` (`unpaid`/`paid`) |
+| `payments` (payment) | `orderId` (unique), `customerId`, `amount`, `method` (`cash`/`card`), `status` (`processing`/`paid`), `paidBy`, `paidByRole` |
+| `staff` (staff) | `userId` (unique), `name`, `position`, `phone` |
+| `shifts` (staff) | `staffId`, `name`, `date`, `startTime`/`endTime` (`HH:mm`); unique per staff, date and time range |
+
 **Data ownership rules:** a service only writes its own database. Menu never uses Mongoose population across databases; it stores `stockItemId` as a plain ObjectId. Report never connects to the order database; it asks Order over HTTP. Staff stores only the barista's `userId`, while Register owns the account.
 
 ## 4. Gateway route map and roles
@@ -99,6 +111,8 @@ Because downstream services trust headers, **they must not be reachable by clien
 
 `JWT_SECRETE` is intentionally spelled that way and must be identical in the Gateway and Login.
 
+**CORS.** For browser frontends on another origin, the Gateway reads `FRONTEND_ORIGIN` (comma-separated). Listed origins get `Access-Control-Allow-*` headers, and `OPTIONS` preflights are answered with `204` before authentication. Unlisted origins get no CORS headers. This code is in the working tree but not yet committed.
+
 ## 6. Key flows
 
 ### 6.1 Order creation (Order → Menu → Inventory)
@@ -118,14 +132,18 @@ Status can only move `pending → preparing → ready → completed`, and a comp
 ### 6.2 Payment (Payment → Order)
 
 ```text
-POST /payments (customer for own order, or barista at counter)
+POST /payments {orderId, amount, method: cash|card}  (customer for own order, or barista at counter)
   → GET Order /orders/:id                      order exists and is unpaid
-  → verify customer ownership and exact amount (wrong amount: 400, duplicate: 409)
-  → create payment
-  → PUT Order /orders/:id/payment-status        internal route, failure-safe
+  → verify customer ownership and exact amount (wrong amount: 400, already paid: 409)
+  → create payment with status "processing"
+  → PUT Order /orders/:id/payment-status        internal route
+  → on success set payment status "paid"
+  → on failure re-read the order: if it is paid, keep the payment;
+    if unpaid, delete the payment and return the error;
+    if the order cannot be read, keep the "processing" record for reconciliation
 ```
 
-Admins cannot create payments.
+Admins cannot create payments. There is no real card processor; `method` is recorded only.
 
 ### 6.3 Reports
 
@@ -152,6 +170,8 @@ Payment.ORDER_SERVICE_URL          Report.ORDER_SERVICE_URL
 Staff.REGISTRATION_SERVICE_URL     Register.STAFF_SERVICE_URL
 Order.INSTANCE_ID       -> value of X-Served-By
 SERVICE_REQUEST_TIMEOUT_MS (default 5000) for internal HTTP calls
+Gateway.FRONTEND_ORIGIN   -> comma-separated browser origins allowed by CORS (optional)
+Gateway.PORT            -> 3000 by default; Compose and K8s set 4000; Hugging Face uses 7860
 ```
 
 Data services use `URI` (MongoDB connection string); Register and Login build the Atlas connection from `db_password` instead. Services connect to MongoDB before they open their HTTP port. Mismatched secrets cause `401 Invalid token` everywhere, wrong URLs cause `502 Microservice is unavailable`, and a wrong `INTERNAL_API_KEY` causes `401` on internal calls.
@@ -162,22 +182,69 @@ Data services use `URI` (MongoDB connection string); Register and Login build th
 
 ## 9. Project status
 
-| Phase | Status |
+| Area | Status |
 | --- | --- |
 | Gateway, Register, Login | Done |
 | Menu (with recipes), Inventory | Done |
 | Order, Payment | Done |
-| Staff/Shift, Report | Done (services and gateway routes present) |
+| Staff/Shift, Report | Done |
 | Gateway routes for all services | Done |
+| Dockerfiles, Compose (single host and 3-EC2), Nginx order load balancer | Done |
+| Kubernetes manifests (`K8s/`) | Done |
+| Hugging Face Spaces single-container deploy (`hf-space/`) | Present, on the `hosting` branch; gateway CORS change not yet committed |
 | Postman collection | Present; re-run it end to end against all services |
-| **Phase 10: Docker, Nginx, deployment** | **Not started** |
+| Automated tests | `register`, `report`, `staff` only |
 
-## 10. Planned deployment (Phase 10)
+## 10. Deployment
 
-Target: one container per service, on separate EC2 instances, with Order running twice (`order-A` on 3005, `order-B` on 3015) behind Nginx. Not yet implemented:
+All four options run the same service code. Only how the services find each other changes.
 
-- a Dockerfile per service using `npm ci --omit=dev` (needs `package.json` and `package-lock.json` in sync), plus `.dockerignore`;
-- Docker Compose for local runs, including Order A and B;
-- Nginx upstream configuration for Order, and `ORDER_SERVICE_URL` pointing at it;
-- `.env.example` for every service and deployment notes;
-- network rules so only the Gateway (and Nginx) can reach service ports.
+### 10.1 Docker Compose (`docker-compose.yaml`)
+
+One file for every machine. `COMPOSE_PROFILES` picks which services a machine runs, and `*_HOST` variables say where the others live. Defaults match single-host Docker networking, so locally no root `.env` is needed: `docker compose --profile all up -d`.
+
+| Profile | Services |
+| --- | --- |
+| `edge` | register, login, nginx, api-gateway |
+| `ec2-2` | menu, inventory, order-a, payment |
+| `ec2-3` | staff, report, order-b |
+| `all` | everything on one host |
+
+- Images are named `coffee-<service>:1.1` (gateway: `coffee-gateway`). `IMAGE_PREFIX` (e.g. `danan22/`) and `PULL_POLICY` pull them from Docker Hub on EC2.
+- The Gateway listens on **4000** inside Compose. Nginx publishes port **80** and forwards all client traffic to it.
+- **Nginx** (`nginx/nginx.conf`, rendered as a template from env) has two listeners: `:80` proxies to the Gateway, and `:8081` is an internal round-robin upstream over `order-a` and `order-b`. The Gateway, Payment and Report use `http://<nginx>:8081` as `ORDER_SERVICE_URL`, so Order is load balanced. Responses carry `X-Served-By` (the order instance) and `X-Upstream`.
+- Each service is healthchecked through `GET /health` on its own `$PORT`.
+- Root `.env.example` holds the three-instance values: private IPs, secrets and one MongoDB URI per service (`URI_AUTH`, `URI_MENU`, `URI_INVENTORY`, `URI_ORDER`, `URI_PAYMENT`, `URI_STAFF`). The file is identical on all three machines except `COMPOSE_PROFILES`.
+- Dockerfiles use `node:24-alpine`, `npm ci --omit=dev`, and run as the unprivileged `node` user.
+
+### 10.2 Kubernetes (`K8s/`)
+
+Namespace `coffee-management`. One Deployment and ClusterIP Service per microservice (Order has 2 replicas, all others 1). A shared `coffee-config` ConfigMap holds the service DNS URLs, and `coffee-secrets` (see `secrets.example.yaml`; the real `secrets.yaml` is git-ignored) holds `JWT_SECRETE`, `INTERNAL_API_KEY` and the Mongo URIs. Kubernetes' own Service load balancing replaces Nginx for Order.
+
+- **Ingress** (`ingress.yaml`, class `nginx`, host `coffee.management.com`): `/` goes to the Gateway on 4000, and `/logs` goes to the `log-viewer`.
+- **Shared log volume**: `coffee-logs` PVC (1Gi). Order pods tee their output to `/var/log/coffee/order-<pod>.log` and a `log-reader` sidecar tails it. `log-viewer` is a read-only Nginx that serves the directory listing.
+- Probes call `/health`; each container has CPU and memory requests and limits.
+- Caveat: the PVC is `ReadWriteOnce`. Order replicas that land on different nodes cannot all mount it.
+
+### 10.3 Hugging Face Spaces (`hf-space/`)
+
+All nine services run in **one container**. Only the Gateway is public, on port 7860; the others listen on `localhost:3001-3008`.
+
+- `start.js` is a supervisor. It checks the required secrets, starts each service as a child process with only the env vars it needs, prefixes the logs (`[order] ...`), and restarts a crashed service with exponential backoff (1s to 30s, reset after 60s of stable running). It handles `SIGTERM` and `SIGINT`.
+- `Dockerfile` installs each service's dependencies in a cached layer, then copies the code. `deploy.sh <space-url>` stages the repo layout and force-pushes a snapshot to the Space.
+- There is one Order instance (`INSTANCE_ID=order-1`) and no Nginx.
+- `hf-space/.env.example` lists the required secrets and `FRONTEND_ORIGIN` for a browser frontend (e.g. on Cloudflare Pages).
+
+### 10.4 Network rule that applies everywhere
+
+Downstream services trust `x-user-*` headers, so only the Gateway (and Nginx in front of it) may be reachable from clients. In Compose every service currently publishes its port to the host, so on EC2 the security group must restrict ports 3001 to 3008, 3015 and 8081 to the three private IPs.
+
+## 11. Known gaps
+
+- No rate limiting or account lockout on `/auth/login` or `/register`.
+- No refresh tokens or logout. A JWT stays valid until it expires (default 1 hour).
+- Payment is simulated: `method` is recorded but no card processor is called.
+- The inventory `consume` and the order save are not one transaction. Compensation through `restore` covers a failed save, but not a crash between the two calls.
+- Customers cannot cancel an order, and there is no refund flow.
+- Tests exist only for `register`, `report` and `staff`.
+- `login` is started from `authentication.js`, not `index.js`.

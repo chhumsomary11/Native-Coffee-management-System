@@ -33,6 +33,28 @@ for (const [name, value] of Object.entries({
 }
 
 app.disable("x-powered-by");
+// Browser frontends on another origin (e.g. Cloudflare Pages) must be listed here.
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use((req, res, next) => {
+  const origin = req.get("origin");
+  if (origin && allowedOrigins.includes(origin)) {
+    res.set({
+      "Access-Control-Allow-Origin": origin,
+      Vary: "Origin",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+      "Access-Control-Max-Age": "600",
+    });
+  }
+  // Preflight requests carry no token, so answer them before authentication.
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  return next();
+});
+
 // Leave request bodies untouched so the proxy can stream them to each service.
 
 function authenticateToken(req, res, next) {

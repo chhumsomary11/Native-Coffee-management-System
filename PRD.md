@@ -145,7 +145,7 @@ Customers register themselves. Baristas and admins are created by an admin; the 
 | Availability | Order scales horizontally behind Nginx (Compose) or Kubernetes Services. Every service exposes `/health` for container and cluster probes. Crashed processes restart (Compose `on-failure`, Kubernetes, `start.js` supervisor) |
 | Resilience | Internal HTTP calls time out (default 5s) and a failing dependency yields a `502` rather than a hang. Downstream error codes are mapped to a safe set |
 | Performance | Interactive operations (menu, order create, status update) should respond within about 500 ms at p95 under shop-scale load (tens of concurrent users). No load test has been run yet |
-| Portability | Same images and code run under Compose (single host or three EC2 hosts), Kubernetes, and one container on Hugging Face Spaces |
+| Portability | Same images and code run under Compose (single host or three EC2 hosts), Kubernetes, and one container on Render |
 | Observability | Container logs to stdout; in Kubernetes Order logs go to a shared volume with a read-only viewer at `/logs`. Structured logging and metrics are planned |
 | Testability | Postman collection for the full API. Node test suites for register, report and staff. Tests for the remaining services are planned |
 | Browser clients | The gateway allows cross-origin calls from the origins listed in `FRONTEND_ORIGIN` |
@@ -199,7 +199,7 @@ Customers register themselves. Baristas and admins are created by an admin; the 
 | 4 | Staff and shifts, reports | Done |
 | 5 | Docker, Compose, Nginx load balancer, 3-EC2 deploy | Done |
 | 6 | Kubernetes manifests, shared log volume | Done |
-| 7 | Hugging Face single-container deploy, CORS | In progress (`hosting` branch) |
+| 7 | Render single-container deploy (`render.yaml`), CORS | In progress (`hosting` branch; not yet deployed) |
 | 8 | Test coverage for all services, CI | Planned |
 | 9 | Hardening: rate limiting, reconciliation jobs, cancellation and refunds | Planned |
 | 10 | Frontend (customer ordering and staff or admin console) | Planned |

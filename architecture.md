@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-A backend-only coffee shop management platform made of **9 independent Node.js/Express microservices**. A shop can manage its menu, stock, orders, payments, staff shifts, and sales reports. Access is role-based, enforced at the API Gateway with JWTs. Everything is tested through Postman (`CoffeeManagement_All_Microservices.postman_collection.json`). Every service has a Dockerfile, and the platform can be deployed four ways: Docker Compose on one machine, Docker Compose across three EC2 instances, Kubernetes, or a single container on Hugging Face Spaces (see section 10). The product requirements are in [`PRD.md`](PRD.md).
+A backend-only coffee shop management platform made of **9 independent Node.js/Express microservices**. A shop can manage its menu, stock, orders, payments, staff shifts, and sales reports. Access is role-based, enforced at the API Gateway with JWTs. Everything is tested through Postman (`CoffeeManagement_All_Microservices.postman_collection.json`). Every service has a Dockerfile, and the platform can be deployed four ways: Docker Compose on one machine, Docker Compose across three EC2 instances, Kubernetes, or a single container on Render (see section 10). The product requirements are in [`PRD.md`](PRD.md).
 
 ### Roles
 
@@ -171,7 +171,7 @@ Staff.REGISTRATION_SERVICE_URL     Register.STAFF_SERVICE_URL
 Order.INSTANCE_ID       -> value of X-Served-By
 SERVICE_REQUEST_TIMEOUT_MS (default 5000) for internal HTTP calls
 Gateway.FRONTEND_ORIGIN   -> comma-separated browser origins allowed by CORS (optional)
-Gateway.PORT            -> 3000 by default; Compose and K8s set 4000; Hugging Face uses 7860
+Gateway.PORT            -> 3000 by default; Compose and K8s set 4000; Render injects 10000
 ```
 
 Data services use `URI` (MongoDB connection string); Register and Login build the Atlas connection from `db_password` instead. Services connect to MongoDB before they open their HTTP port. Mismatched secrets cause `401 Invalid token` everywhere, wrong URLs cause `502 Microservice is unavailable`, and a wrong `INTERNAL_API_KEY` causes `401` on internal calls.
@@ -191,7 +191,7 @@ Data services use `URI` (MongoDB connection string); Register and Login build th
 | Gateway routes for all services | Done |
 | Dockerfiles, Compose (single host and 3-EC2), Nginx order load balancer | Done |
 | Kubernetes manifests (`K8s/`) | Done |
-| Hugging Face Spaces single-container deploy (`hf-space/`) | Present, on the `hosting` branch; gateway CORS change not yet committed |
+| Render single-container deploy (`render.yaml`, `render-hosting/`) | Present, on the `hosting` branch; not yet deployed or tested on Render. Gateway CORS change not yet committed |
 | Postman collection | Present; re-run it end to end against all services |
 | Automated tests | `register`, `report`, `staff` only |
 
@@ -226,14 +226,17 @@ Namespace `coffee-management`. One Deployment and ClusterIP Service per microser
 - Probes call `/health`; each container has CPU and memory requests and limits.
 - Caveat: the PVC is `ReadWriteOnce`. Order replicas that land on different nodes cannot all mount it.
 
-### 10.3 Hugging Face Spaces (`hf-space/`)
+### 10.3 Render (`render.yaml`, `render-hosting/`)
 
-All nine services run in **one container**. Only the Gateway is public, on port 7860; the others listen on `localhost:3001-3008`.
+All nine services run in **one container** as a single free Render web service. Only the Gateway is public, on Render's injected `PORT` (10000); the others listen on `localhost:3001-3008`. A single container is deliberate: Render's free tier gives public URLs only to web services, so splitting the services would expose them to clients and defeat the gateway's trust boundary.
 
+- `render.yaml` is a Blueprint: one `runtime: docker` web service on the `free` plan, built from `render-hosting/Dockerfile` with the repository root as context, health check `/health`, auto-deploy on push. `JWT_SECRETE` and `INTERNAL_API_KEY` are generated on creation; the six `URI_*` values and `FRONTEND_ORIGIN` are `sync: false`, so you enter them in the dashboard.
 - `start.js` is a supervisor. It checks the required secrets, starts each service as a child process with only the env vars it needs, prefixes the logs (`[order] ...`), and restarts a crashed service with exponential backoff (1s to 30s, reset after 60s of stable running). It handles `SIGTERM` and `SIGINT`.
-- `Dockerfile` installs each service's dependencies in a cached layer, then copies the code. `deploy.sh <space-url>` stages the repo layout and force-pushes a snapshot to the Space.
+- `Dockerfile` installs each service's dependencies in a cached layer, then copies the code.
 - There is one Order instance (`INSTANCE_ID=order-1`) and no Nginx.
-- `hf-space/.env.example` lists the required secrets and `FRONTEND_ORIGIN` for a browser frontend (e.g. on Cloudflare Pages).
+- MongoDB Atlas must allow `0.0.0.0/0`, because the free tier has no fixed outbound IP.
+- Free-tier limits: 512 MB RAM shared by nine Node processes (watch for out-of-memory restarts), and the service sleeps after about 15 minutes idle, so the first request takes 30 to 60 seconds. An external ping to `/health` every 10 to 14 minutes keeps it awake.
+- The admin is seeded from a developer machine against `URI_AUTH`; the container has no seed step.
 
 ### 10.4 Network rule that applies everywhere
 

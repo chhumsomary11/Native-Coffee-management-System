@@ -11,7 +11,7 @@ const ROOT = fs.existsSync(path.join(__dirname, "register"))
   ? __dirname
   : path.join(__dirname, "..");
 
-const GATEWAY_PORT = process.env.PORT || "7860";
+const GATEWAY_PORT = process.env.PORT || "10000";
 
 const REQUIRED = [
   "JWT_SECRETE",

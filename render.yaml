@@ -1,0 +1,34 @@
+# Render Blueprint: all nine services in one free Docker web service.
+# Only the API gateway is public; start.js runs the other eight on localhost.
+# Create it with New > Blueprint and point it at this repository.
+services:
+  - type: web
+    name: coffee-management
+    runtime: docker
+    plan: free
+    dockerfilePath: ./render-hosting/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # Render injects PORT (10000); start.js binds the gateway to it.
+      - key: JWT_SECRETE
+        generateValue: true
+      - key: INTERNAL_API_KEY
+        generateValue: true
+      # Same names as K8s/secrets.example.yaml. register and login share URI_AUTH.
+      - key: URI_AUTH
+        sync: false
+      - key: URI_MENU
+        sync: false
+      - key: URI_INVENTORY
+        sync: false
+      - key: URI_ORDER
+        sync: false
+      - key: URI_PAYMENT
+        sync: false
+      - key: URI_STAFF
+        sync: false
+      # Comma-separated browser origins allowed by the gateway's CORS check.
+      - key: FRONTEND_ORIGIN
+        sync: false

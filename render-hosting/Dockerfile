@@ -1,9 +1,9 @@
-# Build from the repository root:  docker build -f hf-space/Dockerfile -t coffee-hf .
-# (deploy.sh stages the same layout, so the paths below work for both.)
+# Build from the repository root:  docker build -f render-hosting/Dockerfile -t coffee-render .
+# Render builds it the same way (see render.yaml).
 FROM node:24-alpine
 
 ENV NODE_ENV=production \
-    PORT=7860
+    PORT=10000
 
 WORKDIR /app
 
@@ -31,11 +31,11 @@ COPY --chown=node:node order ./order
 COPY --chown=node:node payment ./payment
 COPY --chown=node:node staff ./staff
 COPY --chown=node:node report ./report
-COPY --chown=node:node hf-space/start.js ./start.js
+COPY --chown=node:node render-hosting/start.js ./start.js
 
-# Hugging Face Spaces run containers as uid 1000, which is the "node" user.
+# Run as the unprivileged "node" user.
 USER node
 
-EXPOSE 7860
+EXPOSE 10000
 
 CMD ["node", "start.js"]
